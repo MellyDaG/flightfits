@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { bestEffort, deleteCloudRow, getAuthenticatedUserId, pullCloudData, upsertCloudRows } from "./cloudSyncService";
 
 import type {
   PackingCategory,
@@ -181,25 +182,37 @@ export function generatePackingItems(trip: PackingTripInput): PackingItem[] {
 }
 
 async function readAllLists(): Promise<Record<string, PackingList>> {
+  let local: Record<string, PackingList> = {};
   const raw = await AsyncStorage.getItem(STORAGE_KEY);
-
-  if (!raw) return {};
-
-  try {
-    const parsed: unknown = JSON.parse(raw);
-
-    return parsed && typeof parsed === "object"
-      ? (parsed as Record<string, PackingList>)
-      : {};
-  } catch {
-    return {};
+  if (raw) {
+    try { const parsed: unknown = JSON.parse(raw); if (parsed && typeof parsed === "object") local = parsed as Record<string, PackingList>; } catch {}
   }
+  try {
+    const cloud = await pullCloudData<PackingList>("packing_lists");
+    for (const list of cloud) {
+      const current = local[list.tripId];
+      if (!current || Date.parse(list.updatedAt) >= Date.parse(current.updatedAt)) local[list.tripId] = list;
+    }
+    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(local));
+  } catch {}
+  return local;
 }
 
-async function writeAllLists(
-  lists: Record<string, PackingList>
-): Promise<void> {
+async function writeAllLists(lists: Record<string, PackingList>): Promise<void> {
   await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(lists));
+}
+
+async function pushPackingList(list: PackingList): Promise<void> {
+  const userId = await getAuthenticatedUserId();
+  if (!userId) return;
+  await upsertCloudRows("packing_lists", [{
+    id: `packing-${list.tripId}`,
+    user_id: userId,
+    trip_id: list.tripId,
+    items: list.items,
+    data: list,
+    updated_at: list.updatedAt,
+  }]);
 }
 
 export async function getPackingList(
@@ -240,6 +253,7 @@ export async function savePackingList(list: PackingList): Promise<void> {
   };
 
   await writeAllLists(lists);
+  await bestEffort(() => pushPackingList(lists[list.tripId]!));
 }
 
 export async function togglePackingItem(

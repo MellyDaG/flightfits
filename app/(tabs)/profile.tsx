@@ -32,7 +32,7 @@ export default function ProfileScreen() {
       isGuest ? 'Exit guest mode?' : 'Log out?',
       isGuest
         ? 'Your local trip data will remain on this device.'
-        : 'You can log back in with your local FlightFits account.',
+        : 'You can log back in with your FlightFits account.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -59,7 +59,7 @@ export default function ProfileScreen() {
           <Text style={styles.username}>{subtitle}</Text>
           {isGuest && (
             <Text style={styles.guestNote}>
-              Create an account later to prepare for cloud sync.
+              Create an account to sync this data across devices.
             </Text>
           )}
         </View>

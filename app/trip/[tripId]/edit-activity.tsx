@@ -176,9 +176,7 @@ export default function EditActivityScreen() {
     try {
       setSaving(true);
 
-      await updateActivity({
-        tripId,
-        activityId,
+      await updateActivity(tripId, activityId, {
         date: values.date,
         period: values.period,
         title: values.title.trim(),

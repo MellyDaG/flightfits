@@ -7,10 +7,6 @@ export interface AuthUser {
   createdAt: string;
 }
 
-export interface StoredAccount extends AuthUser {
-  password: string;
-}
-
 export interface AuthSession {
   mode: AuthMode;
   user: AuthUser | null;
@@ -25,4 +21,8 @@ export interface SignUpInput {
 export interface LoginInput {
   email: string;
   password: string;
+}
+
+export interface SignUpResult {
+  emailConfirmationRequired: boolean;
 }

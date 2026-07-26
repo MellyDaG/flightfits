@@ -29,6 +29,14 @@ export default function RootLayout() {
           options={{ title: 'Forgot password' }}
         />
         <Stack.Screen
+          name="auth/callback"
+          options={{ headerShown: false }}
+        />
+        <Stack.Screen
+          name="update-password"
+          options={{ title: 'Update password' }}
+        />
+        <Stack.Screen
           name="(tabs)"
           options={{
             headerShown: false,

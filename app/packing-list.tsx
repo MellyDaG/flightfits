@@ -12,8 +12,9 @@ import { ProgressBar } from "@/components/ui/ProgressBar";
 import { PrimaryButton } from "@/components/buttons/PrimaryButton";
 import { Colors } from "@/constants/colors";
 import { Spacing } from "@/constants/spacing";
-import { generatePackingList } from "@/services/packingService";
+import { generatePackingItems } from "@/services/packingService";
 import type { LuggageType, TripDraft } from "@/types/trip";
+import type { PackingItem } from "@/types/packing";
 
 export default function PackingListScreen() {
   const params = useLocalSearchParams<{
@@ -37,7 +38,7 @@ export default function PackingListScreen() {
     [params]
   );
 
-  const [items, setItems] = useState(() => generatePackingList(trip));
+  const [items, setItems] = useState<PackingItem[]>(() => generatePackingItems({ ...trip, id: 'draft-packing-list' }));
   const packedCount = items.filter((item) => item.packed).length;
   const progress = items.length === 0 ? 0 : packedCount / items.length;
 

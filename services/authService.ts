@@ -1,15 +1,19 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Linking from 'expo-linking';
+import * as WebBrowser from 'expo-web-browser';
+import { Platform } from 'react-native';
+import type { Session, User } from '@supabase/supabase-js';
 
+import { supabase } from '@/lib/supabase';
 import type {
   AuthSession,
   AuthUser,
   LoginInput,
   SignUpInput,
-  StoredAccount,
+  SignUpResult,
 } from '@/types/auth';
 
-const ACCOUNT_KEY = '@flightfits/auth/account';
-const SESSION_KEY = '@flightfits/auth/session';
+const GUEST_SESSION_KEY = '@flightfits/auth/guest-session';
 
 const SIGNED_OUT_SESSION: AuthSession = {
   mode: 'signed-out',
@@ -20,110 +24,218 @@ function normalizeEmail(email: string) {
   return email.trim().toLowerCase();
 }
 
-function toPublicUser(account: StoredAccount): AuthUser {
-  const { password: _password, ...user } = account;
-  return user;
+export function getAuthCallbackUrl(next?: string) {
+  if (Platform.OS === 'web') {
+    return Linking.createURL('/auth/callback', { queryParams: next ? { next } : undefined });
+  }
+  const query = next ? `?next=${encodeURIComponent(next)}` : '';
+  return `flightfits://auth/callback${query}`;
+}
+
+export async function signInWithProvider(provider: 'google' | 'apple'): Promise<void> {
+  const redirectTo = getAuthCallbackUrl();
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider,
+    options: { redirectTo, skipBrowserRedirect: true },
+  });
+  if (error) throw new Error(error.message);
+  if (!data.url) throw new Error(`No ${provider} sign-in URL was returned.`);
+  const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
+  if (result.type !== 'success') return;
+  const parsed = Linking.parse(result.url);
+  const code = parsed.queryParams?.code;
+  if (typeof code === 'string') await exchangeAuthCode(code);
+}
+
+function toAuthUser(user: User): AuthUser {
+  const metadataName = user.user_metadata?.display_name;
+  const emailName = user.email?.split('@')[0] ?? 'Traveler';
+
+  return {
+    id: user.id,
+    name:
+      typeof metadataName === 'string' && metadataName.trim()
+        ? metadataName.trim()
+        : emailName,
+    email: user.email ?? '',
+    createdAt: user.created_at,
+  };
+}
+
+export function toAuthSession(session: Session | null): AuthSession {
+  if (!session?.user) {
+    return SIGNED_OUT_SESSION;
+  }
+
+  return {
+    mode: 'authenticated',
+    user: toAuthUser(session.user),
+  };
+}
+
+async function clearGuestSession() {
+  await AsyncStorage.removeItem(GUEST_SESSION_KEY);
+}
+
+export async function isGuestSessionStored(): Promise<boolean> {
+  return (await AsyncStorage.getItem(GUEST_SESSION_KEY)) === 'true';
+}
+
+/**
+ * The database trigger included with this patch creates profiles securely.
+ * This client-side update is intentionally best-effort and must never block login.
+ */
+export async function refreshProfileMetadata(user: User): Promise<void> {
+  const displayName = toAuthUser(user).name;
+
+  const { error } = await supabase
+    .from('profiles')
+    .update({
+      display_name: displayName,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', user.id);
+
+  if (error) {
+    console.warn('Profile metadata could not be refreshed:', error.message);
+  }
 }
 
 export async function getStoredSession(): Promise<AuthSession> {
-  const value = await AsyncStorage.getItem(SESSION_KEY);
+  const {
+    data: { session },
+    error,
+  } = await supabase.auth.getSession();
 
-  if (!value) {
-    return SIGNED_OUT_SESSION;
+  if (error) {
+    throw new Error(error.message);
   }
 
-  try {
-    return JSON.parse(value) as AuthSession;
-  } catch {
-    await AsyncStorage.removeItem(SESSION_KEY);
-    return SIGNED_OUT_SESSION;
+  if (session) {
+    await clearGuestSession();
+    void refreshProfileMetadata(session.user);
+    return toAuthSession(session);
   }
+
+  if (await isGuestSessionStored()) {
+    return { mode: 'guest', user: null };
+  }
+
+  return SIGNED_OUT_SESSION;
 }
 
-export async function signUp(input: SignUpInput): Promise<AuthSession> {
-  const existingValue = await AsyncStorage.getItem(ACCOUNT_KEY);
-  const normalizedEmail = normalizeEmail(input.email);
+export async function signUp(input: SignUpInput): Promise<SignUpResult> {
+  await clearGuestSession();
 
-  if (existingValue) {
-    const existing = JSON.parse(existingValue) as StoredAccount;
-    if (normalizeEmail(existing.email) === normalizedEmail) {
-      throw new Error('An account with this email already exists.');
-    }
+  const { data, error } = await supabase.auth.signUp({
+    email: normalizeEmail(input.email),
+    password: input.password,
+    options: {
+      emailRedirectTo: getAuthCallbackUrl(),
+      data: {
+        display_name: input.name.trim(),
+      },
+    },
+  });
+
+  if (error) {
+    throw new Error(error.message);
   }
 
-  const account: StoredAccount = {
-    id: `local-${Date.now()}`,
-    name: input.name.trim(),
-    email: normalizedEmail,
-    password: input.password,
-    createdAt: new Date().toISOString(),
+  // A SECURITY DEFINER database trigger creates the profile row.
+  // Do not insert into profiles here; doing so can race the auth session and RLS.
+  if (data.session?.user) {
+    void refreshProfileMetadata(data.session.user);
+  }
+
+  return {
+    emailConfirmationRequired: !data.session,
   };
-
-  const session: AuthSession = {
-    mode: 'authenticated',
-    user: toPublicUser(account),
-  };
-
-  await AsyncStorage.multiSet([
-    [ACCOUNT_KEY, JSON.stringify(account)],
-    [SESSION_KEY, JSON.stringify(session)],
-  ]);
-
-  return session;
 }
 
 export async function login(input: LoginInput): Promise<AuthSession> {
-  const value = await AsyncStorage.getItem(ACCOUNT_KEY);
+  await clearGuestSession();
 
-  if (!value) {
-    throw new Error('No local account was found. Create an account first.');
+  const { data, error } = await supabase.auth.signInWithPassword({
+    email: normalizeEmail(input.email),
+    password: input.password,
+  });
+
+  if (error) {
+    throw new Error(error.message);
   }
 
-  const account = JSON.parse(value) as StoredAccount;
-  const emailMatches = normalizeEmail(account.email) === normalizeEmail(input.email);
-  const passwordMatches = account.password === input.password;
+  void refreshProfileMetadata(data.user);
+  return toAuthSession(data.session);
+}
 
-  if (!emailMatches || !passwordMatches) {
-    throw new Error('The email or password is incorrect.');
+export async function resendConfirmation(email: string): Promise<void> {
+  const { error } = await supabase.auth.resend({
+    type: 'signup',
+    email: normalizeEmail(email),
+    options: {
+      emailRedirectTo: getAuthCallbackUrl(),
+    },
+  });
+
+  if (error) {
+    throw new Error(error.message);
   }
-
-  const session: AuthSession = {
-    mode: 'authenticated',
-    user: toPublicUser(account),
-  };
-
-  await AsyncStorage.setItem(SESSION_KEY, JSON.stringify(session));
-  return session;
 }
 
 export async function continueAsGuest(): Promise<AuthSession> {
-  const session: AuthSession = {
+  await supabase.auth.signOut();
+  await AsyncStorage.setItem(GUEST_SESSION_KEY, 'true');
+
+  return {
     mode: 'guest',
     user: null,
   };
-
-  await AsyncStorage.setItem(SESSION_KEY, JSON.stringify(session));
-  return session;
 }
 
 export async function logout(): Promise<AuthSession> {
-  await AsyncStorage.removeItem(SESSION_KEY);
+  const { error } = await supabase.auth.signOut();
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  await clearGuestSession();
   return SIGNED_OUT_SESSION;
 }
 
 export async function requestPasswordReset(email: string): Promise<void> {
-  const value = await AsyncStorage.getItem(ACCOUNT_KEY);
+  const { error } = await supabase.auth.resetPasswordForEmail(
+    normalizeEmail(email),
+    {
+      redirectTo: getAuthCallbackUrl('/update-password'),
+    },
+  );
 
-  if (!value) {
-    return;
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
+export async function exchangeAuthCode(code: string): Promise<AuthSession> {
+  const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+
+  if (error) {
+    throw new Error(error.message);
   }
 
-  const account = JSON.parse(value) as StoredAccount;
-
-  if (normalizeEmail(account.email) !== normalizeEmail(email)) {
-    return;
+  await clearGuestSession();
+  if (data.user) {
+    void refreshProfileMetadata(data.user);
   }
 
-  // Phase 7 uses local authentication only. Supabase will send the actual
-  // password reset email when Phase 8 is connected.
+  return toAuthSession(data.session);
+}
+
+export async function updatePassword(password: string): Promise<void> {
+  const { error } = await supabase.auth.updateUser({ password });
+
+  if (error) {
+    throw new Error(error.message);
+  }
 }

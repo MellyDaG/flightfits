@@ -4,6 +4,7 @@ import {
   Alert,
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   StyleSheet,
   Text,
   View,
@@ -17,7 +18,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { isValidEmail } from '@/utils/validation';
 
 export default function SignupScreen() {
-  const { signUp } = useAuth();
+  const { signUp, signInWithProvider } = useAuth();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -47,7 +48,17 @@ export default function SignupScreen() {
 
     try {
       setLoading(true);
-      await signUp({ name, email, password });
+      const result = await signUp({ name, email, password });
+
+      if (result.emailConfirmationRequired) {
+        Alert.alert(
+          'Check your email',
+          'Your account was created. Confirm your email, then return to FlightFits and log in.',
+          [{ text: 'Go to login', onPress: () => router.replace('/login') }],
+        );
+        return;
+      }
+
       router.replace('/(tabs)');
     } catch (error) {
       Alert.alert(
@@ -67,7 +78,7 @@ export default function SignupScreen() {
       <View>
         <Text style={styles.title}>Create your account</Text>
         <Text style={styles.subtitle}>
-          Save your preferences and prepare for cloud sync in Phase 8.
+          Create an account to securely sync your FlightFits data across devices.
         </Text>
 
         <View style={styles.form}>
@@ -105,6 +116,18 @@ export default function SignupScreen() {
           />
         </View>
 
+        <View style={styles.socialSection}>
+          <Text style={styles.orText}>or continue with</Text>
+          <View style={styles.socialRow}>
+            <Pressable style={styles.socialButton} onPress={() => signInWithProvider('google').catch((error) => Alert.alert('Google sign-in unavailable', error instanceof Error ? error.message : 'Enable Google in Supabase Authentication → Providers.'))}>
+              <Text style={styles.socialButtonText}>Google</Text>
+            </Pressable>
+            <Pressable style={styles.socialButton} onPress={() => signInWithProvider('apple').catch((error) => Alert.alert('Apple sign-in unavailable', error instanceof Error ? error.message : 'Enable Apple in Supabase Authentication → Providers.'))}>
+              <Text style={styles.socialButtonText}>Apple</Text>
+            </Pressable>
+          </View>
+        </View>
+
         <Text style={styles.link} onPress={() => router.push('/login')}>
           Already have an account? Log in
         </Text>
@@ -129,6 +152,11 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.xl,
   },
   form: { gap: Spacing.md },
+  socialSection: { marginTop: Spacing.lg },
+  orText: { color: Colors.textMuted, textAlign: 'center', marginBottom: Spacing.sm },
+  socialRow: { flexDirection: 'row', gap: Spacing.sm },
+  socialButton: { flex: 1, borderWidth: 1, borderColor: '#E5DCD7', borderRadius: 14, paddingVertical: 13, alignItems: 'center', backgroundColor: '#FFFFFF' },
+  socialButtonText: { color: Colors.text, fontWeight: '700' },
   link: {
     color: Colors.primary,
     fontWeight: '700',

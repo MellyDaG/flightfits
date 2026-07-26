@@ -1,4 +1,3 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import {
@@ -11,21 +10,9 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { deleteTrip as deleteTripRecord, getTrip } from '@/services/tripService';
+import type { SavedTrip } from '@/types/savedTrip';
 
-const TRIPS_STORAGE_KEY = 'flightfits.trips';
-
-type SavedTrip = {
-  id: string;
-  name: string;
-  destination: string;
-  startDate: string;
-  endDate: string;
-  travelers: number;
-  budget?: number;
-  luggageType: string;
-  activities: string[];
-  createdAt: string;
-};
 
 const ACTIVITY_DETAILS: Record<
   string,
@@ -132,14 +119,7 @@ export default function TripDetailsScreen() {
     }
 
     try {
-      const storedTrips = await AsyncStorage.getItem(TRIPS_STORAGE_KEY);
-      const trips: SavedTrip[] = storedTrips
-        ? JSON.parse(storedTrips)
-        : [];
-
-      const matchingTrip = trips.find((item) => item.id === tripId);
-
-      setTrip(matchingTrip ?? null);
+      setTrip(await getTrip(tripId));
     } catch (error) {
       console.error('Unable to load trip:', error);
 
@@ -176,22 +156,7 @@ export default function TripDetailsScreen() {
           style: 'destructive',
           onPress: async () => {
             try {
-              const storedTrips = await AsyncStorage.getItem(
-                TRIPS_STORAGE_KEY
-              );
-
-              const trips: SavedTrip[] = storedTrips
-                ? JSON.parse(storedTrips)
-                : [];
-
-              const remainingTrips = trips.filter(
-                (item) => item.id !== trip.id
-              );
-
-              await AsyncStorage.setItem(
-                TRIPS_STORAGE_KEY,
-                JSON.stringify(remainingTrips)
-              );
+              await deleteTripRecord(trip.id);
 
               router.replace('/(tabs)/trips');
             } catch (error) {

@@ -31,9 +31,14 @@ export default function ForgotPasswordScreen() {
       setLoading(true);
       await forgotPassword(email);
       Alert.alert(
-        'Reset request received',
-        'Email delivery will be activated when Supabase is connected in Phase 8.',
+        'Check your email',
+        'If an account exists for that email, Supabase will send a password reset link.',
         [{ text: 'Back to login', onPress: () => router.replace('/login') }],
+      );
+    } catch (error) {
+      Alert.alert(
+        'Unable to send reset link',
+        error instanceof Error ? error.message : 'Please try again.',
       );
     } finally {
       setLoading(false);
@@ -48,8 +53,7 @@ export default function ForgotPasswordScreen() {
       <View>
         <Text style={styles.title}>Reset your password</Text>
         <Text style={styles.subtitle}>
-          Enter your account email. The screen and flow are ready now; Phase 8
-          will connect actual reset emails through Supabase.
+          Enter your account email and we’ll send a password reset link.
         </Text>
 
         <View style={styles.form}>

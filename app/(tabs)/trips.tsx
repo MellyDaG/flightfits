@@ -1,4 +1,3 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect, router } from 'expo-router';
 import { useCallback, useState } from 'react';
 import {
@@ -15,21 +14,9 @@ import {
   ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { getTrips } from '@/services/tripService';
+import type { SavedTrip } from '@/types/savedTrip';
 
-const TRIPS_STORAGE_KEY = 'flightfits.trips';
-
-type SavedTrip = {
-  id: string;
-  name: string;
-  destination: string;
-  startDate: string;
-  endDate: string;
-  travelers: number;
-  budget?: number;
-  luggageType: string;
-  activities: string[];
-  createdAt: string;
-};
 
 function formatDate(dateString: string): string {
   const date = new Date(`${dateString}T12:00:00`);
@@ -68,16 +55,7 @@ export default function TripsScreen() {
 
   const loadTrips = useCallback(async () => {
     try {
-      const storedTrips = await AsyncStorage.getItem(TRIPS_STORAGE_KEY);
-
-      if (!storedTrips) {
-        setTrips([]);
-        return;
-      }
-
-      const parsedTrips: SavedTrip[] = JSON.parse(storedTrips);
-
-      setTrips(Array.isArray(parsedTrips) ? parsedTrips : []);
+      setTrips(await getTrips());
     } catch (error) {
       console.error('Unable to load trips:', error);
 
@@ -251,7 +229,7 @@ export default function TripsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = StyleSheet.create<any>({
   safeArea: {
     flex: 1,
     backgroundColor: '#FFF9F6',
@@ -385,7 +363,7 @@ const styles = StyleSheet.create({
 
   detailValue: {
     fontSize: 13,
-    fontWeight: '650',
+    fontWeight: '600',
     color: '#413A36',
   },
 

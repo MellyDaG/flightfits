@@ -422,7 +422,7 @@ export default function ItineraryScreen() {
       {itinerary.days.length > 0 ? (
         <View style={styles.floatingButtonContainer}>
           <Pressable
-            onPress={() => openAddActivity(itinerary.days[0].date)}
+            onPress={() => openAddActivity(itinerary.days[0]?.date ?? trip.startDate)}
             style={({ pressed }) => [
               styles.floatingButton,
               pressed && styles.pressedButton,

@@ -1,4 +1,3 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import {
@@ -18,7 +17,8 @@ import ActivitySelector, {
   ActivityOption,
 } from '@/components/forms/ActivitySelector';
 
-const TRIPS_STORAGE_KEY = 'flightfits.trips';
+import { createTrip } from '@/services/tripService';
+import type { SavedTrip } from '@/types/savedTrip';
 
 const ACTIVITIES: ActivityOption[] = [
   {
@@ -81,18 +81,6 @@ const LUGGAGE_OPTIONS = [
   },
 ];
 
-type SavedTrip = {
-  id: string;
-  name: string;
-  destination: string;
-  startDate: string;
-  endDate: string;
-  travelers: number;
-  budget?: number;
-  luggageType: string;
-  activities: string[];
-  createdAt: string;
-};
 
 function isValidDate(date: string): boolean {
   const datePattern = /^\d{4}-\d{2}-\d{2}$/;
@@ -203,7 +191,8 @@ export default function CreateTripScreen() {
     try {
       setIsSaving(true);
 
-      const newTrip: SavedTrip = {
+      const now = new Date().toISOString();
+      const newTrip: Omit<SavedTrip, 'updatedAt'> = {
         id: `${Date.now()}`,
         name: tripName.trim() || `Trip to ${destination.trim()}`,
         destination: destination.trim(),
@@ -213,20 +202,10 @@ export default function CreateTripScreen() {
         budget: budget.trim() ? Number(budget) : undefined,
         luggageType,
         activities: selectedActivities,
-        createdAt: new Date().toISOString(),
+        createdAt: now,
       };
 
-      const storedTrips = await AsyncStorage.getItem(TRIPS_STORAGE_KEY);
-      const existingTrips: SavedTrip[] = storedTrips
-        ? JSON.parse(storedTrips)
-        : [];
-
-      const updatedTrips = [newTrip, ...existingTrips];
-
-      await AsyncStorage.setItem(
-        TRIPS_STORAGE_KEY,
-        JSON.stringify(updatedTrips)
-      );
+      await createTrip(newTrip);
 
       Alert.alert(
         'Trip created',

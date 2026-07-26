@@ -26,16 +26,17 @@
       "output": "static"
     },
     "plugins": [
-  "expo-router",
-  [
-    "expo-image-picker",
-    {
-      "photosPermission": "Allow FlightFits to access your photos so you can add closet items and outfits.",
-      "cameraPermission": "Allow FlightFits to use your camera so you can photograph closet items and outfits."
-    }
-  ],
-  "expo-secure-store"
-],
+      "expo-router",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow FlightFits to access your photos so you can add closet items and outfits.",
+          "cameraPermission": "Allow FlightFits to use your camera so you can photograph closet items and outfits."
+        }
+      ],
+      "expo-secure-store",
+      "expo-sqlite"
+    ],
     "experiments": {
       "typedRoutes": true
     },

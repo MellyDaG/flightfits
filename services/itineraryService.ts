@@ -320,3 +320,11 @@ export async function deleteItinerary(
 export async function clearAllItineraries(): Promise<void> {
   await AsyncStorage.removeItem(ITINERARY_STORAGE_KEY);
 }
+export async function getActivity(tripId: string, activityId: string): Promise<ItineraryActivity | null> {
+  const itinerary = await getItinerary(tripId);
+  for (const day of itinerary?.days ?? []) {
+    const activity = day.activities.find((item) => item.id === activityId);
+    if (activity) return activity;
+  }
+  return null;
+}
